@@ -2,11 +2,11 @@
     "packages": [
         {
             "name": "cure53/dompurify",
-            "version": "3.4.17",
-            "version_normalized": "3.4.17.0",
+            "version": "3.5.1",
+            "version_normalized": "3.5.1.0",
             "dist": {
                 "type": "zip",
-                "url": "https://github.com/cure53/DOMPurify/archive/refs/tags/3.4.17.zip"
+                "url": "https://github.com/cure53/DOMPurify/archive/refs/tags/3.5.1.zip"
             },
             "type": "library",
             "installation-source": "dist",
