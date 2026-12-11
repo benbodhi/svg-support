@@ -1,11 +1,20 @@
 name: Tests
 
-# Regression suite for the compatibility covenant. Two jobs:
-#   1. sanitizer  — fast, no Docker: runs the standalone sanitizer corpus
-#                   against the real vendored library + the plugin's whitelists.
-#   2. phpunit    — WordPress integration tests via wp-env (settings sanitize
-#                   contract, file-based sanitizer, upload-prefilter validation
-#                   incl. the .svgz XSS regression).
+# Regression suite for the compatibility covenant:
+#   1. sanitizer  — fast, no Docker: lints every PHP file, then runs the
+#                   standalone sanitizer corpus against the real vendored
+#                   library + the plugin's whitelists.
+#   2. phpunit    — WordPress integration tests via wp-env: hook contracts,
+#                   uploads through core (sideload, REST, XML-RPC), settings,
+#                   sanitizer, assets, uninstall. Latest WordPress on every
+#                   PHP version, plus the nightly (trunk).
+#   3. e2e        — Playwright against the wp-env dev site: settings screen,
+#                   Media Library, plugins screen, block editor, front-end
+#                   inline rendering. Same WordPress/PHP legs as phpunit.
+#   4. smoke-min-wp — the plugin's minimum WordPress and PHP ("Requires at
+#                   least" / "Requires PHP" in svg-support.php), whose test
+#                   library the PHPUnit 9 suite can't run on: a WP-CLI smoke
+#                   script (tests/smoke/smoke.php) instead.
 #
 # wp-env is booted the same way as plugin-check.yml (no URL plugins, Node 20,
 # verified start with retry) to dodge the known wp-env silent-exit bug.
@@ -39,11 +48,19 @@ jobs:
           ini-values: error_reporting=-1, display_errors=On
           coverage: none
 
+      - name: Lint every PHP file
+        # uninstall.php and integrations/ are never loaded by a test, so a
+        # syntax error there would otherwise ship unnoticed.
+        run: |
+          set -o pipefail
+          find . -name '*.php' -not -path './node_modules/*' -not -path './tests/phpunit/vendor/*' -print0 \
+            | xargs -0 -n1 php -l | { grep -v '^No syntax errors detected' || true; }
+
       - name: Run standalone sanitizer suite
         run: php tests/sanitizer/run.php
 
   phpunit:
-    name: PHPUnit (wp-env, PHP ${{ matrix.php }} / WP latest)
+    name: PHPUnit (wp-env, PHP ${{ matrix.php }} / WP ${{ matrix.wp }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -52,6 +69,12 @@ jobs:
         # of them, and phpunit.xml fails a test on any PHP deprecation, so a
         # change that only warns on the newest PHP still turns the run red.
         php: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5' ]
+        wp: [ 'latest' ]
+        include:
+          # The WordPress nightly, so a core change that breaks the plugin
+          # shows up before it ships.
+          - php: '8.4'
+            wp: 'trunk'
     steps:
       - uses: actions/checkout@v5
 
@@ -59,12 +82,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Configure wp-env (pin PHP for this matrix leg, latest stable WP)
+      - name: Configure wp-env (pin PHP and WordPress for this matrix leg)
         run: |
           # No URL plugins — that triggers the wp-env start bug (see plugin-check.yml).
           cat > .wp-env.json <<JSON
           {
-            "core": null,
+            "core": ${{ matrix.wp == 'trunk' && '"https://wordpress.org/nightly-builds/wordpress-latest.zip"' || 'null' }},
             "phpVersion": "${{ matrix.php }}",
             "plugins": [ "." ]
           }
@@ -88,12 +111,16 @@ jobs:
         run: wp-env run tests-cli --env-cwd=wp-content/plugins/svg-support/tests/phpunit ./vendor/bin/phpunit
 
   e2e:
-    name: Playwright e2e (wp-env, PHP ${{ matrix.php }})
+    name: Playwright e2e (wp-env, PHP ${{ matrix.php }} / WP ${{ matrix.wp }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         php: [ '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5' ]
+        wp: [ 'latest' ]
+        include:
+          - php: '8.4'
+            wp: 'trunk'
     steps:
       - uses: actions/checkout@v5
 
@@ -104,9 +131,10 @@ jobs:
       - name: Install node dependencies
         run: npm install --no-fund --no-audit
 
-      - name: Pin PHP for this matrix leg
+      - name: Pin PHP and WordPress for this matrix leg
         run: |
-          echo '{ "phpVersion": "${{ matrix.php }}" }' > .wp-env.override.json
+          echo '{ "phpVersion": "${{ matrix.php }}"${{ matrix.wp == 'trunk' && ', "core": "https://wordpress.org/nightly-builds/wordpress-latest.zip"' || '' }} }' > .wp-env.override.json
+          cat .wp-env.override.json
 
       - name: Start wp-env (committed .wp-env.json, dev site on :8888)
         uses: nick-fields/retry@v4
@@ -130,6 +158,45 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-artifacts-php${{ matrix.php }}
+          name: playwright-artifacts-php${{ matrix.php }}-wp${{ matrix.wp }}
           path: tests/e2e/artifacts
           retention-days: 7
+
+  smoke-min-wp:
+    name: Smoke test (minimum WordPress and PHP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configure wp-env from the plugin's Requires headers
+        run: |
+          WP_MIN="$(grep -iE '^Requires at least:' svg-support.php | head -n1 | sed -E 's/^[^:]+:[[:space:]]*//' | tr -d '[:space:]\r')"
+          PHP_MIN="$(grep -iE '^Requires PHP:' svg-support.php | head -n1 | sed -E 's/^[^:]+:[[:space:]]*//' | tr -d '[:space:]\r')"
+          echo "Minimum WordPress $WP_MIN, PHP $PHP_MIN"
+          cat > .wp-env.json <<JSON
+          {
+            "core": "WordPress/WordPress#${WP_MIN}",
+            "phpVersion": "${PHP_MIN}",
+            "plugins": [ "." ],
+            "testsEnvironment": false,
+            "config": { "WP_DEBUG": true, "WP_DEBUG_LOG": true, "WP_DEBUG_DISPLAY": false }
+          }
+          JSON
+          npm -g --no-fund install @wordpress/env
+
+      - name: Start wp-env
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          shell: bash
+          command: |
+            wp-env start --update
+            wp-env run cli wp cli info
+
+      - name: Run smoke checks
+        run: wp-env run cli wp eval-file wp-content/plugins/svg-support/tests/smoke/smoke.php
