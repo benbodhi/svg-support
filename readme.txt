@@ -5,7 +5,7 @@ Tags: svg, vector, safe svg, sanitization, mime type
 Requires at least: 5.8
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.6.4
+Stable tag: 2.6.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -160,6 +160,23 @@ You need to add the mime type for svg and svgz to: "MLA Settings > Media Library
 
 
 == Changelog ==
+
+= 2.6.5 =
+* **Fixed**:
+    - The Media Library grid failed to load, and some admin screens showed a fatal error, when another plugin also changes the admin footer text (for example WPFront Scroll Top 3.1.0). SVG Support printed its rating line in the footer instead of returning it, so the next plugin received nothing
+    - The inline SVG scripts replaced the browser's own `String.prototype.endsWith()` on every page that loads them, with a version that ignored its second argument. That could break other scripts on the page. They now only add it in browsers that don't have it
+    - With Advanced Mode on, the block editor script loaded on the widgets screen, in the Customizer and in the site editor, where WordPress logs a "doing it wrong" notice. It now loads only in the post editor, where its "Render this SVG inline" checkbox is used
+    - SVG attachment metadata now uses the width and height of image sizes added by themes and plugins with `add_image_size()`, instead of leaving them empty
+    - A `svg_allowed_tags` or `svg_allowed_attributes` filter that returns something other than an array no longer makes every SVG upload fail with a fatal error. The sanitizer's default list is used instead
+    - Saving the settings with an invalid value no longer causes a fatal error. The saved settings are kept
+
+* **Updated**:
+    - Updated the bundled DOMPurify library to 3.5.1 for front-end sanitization of inline SVGs. The sanitized output for SVGs is unchanged
+
+* **Housekeeping**:
+    - Removed two pieces of code that never ran: a Media Library template rewrite that ran before WordPress knew which screen it was on (WordPress already shows SVG thumbnails there), and a REST upload filter on a hook WordPress doesn't have (REST uploads were, and still are, sanitized by the upload filters)
+    - Much broader automated tests: every hook the plugin uses is checked to return what WordPress expects, uploads are tested through WordPress itself and the REST API, and browser tests cover the Media Library, settings, block editor and front end. Tests now also run on the WordPress nightly and on the oldest supported WordPress and PHP
+    - Tested up to WordPress 7.2
 
 = 2.6.4 =
 * **Fixed**:
@@ -586,6 +603,9 @@ You need to add the mime type for svg and svgz to: "MLA Settings > Media Library
 
 
 == Upgrade Notice ==
+
+= 2.6.5 =
+Fixes the Media Library grid failing to load when another plugin also changes the admin footer text, and a script conflict that could break other scripts on pages with inline SVGs. Updates DOMPurify to 3.5.1. No settings changes.
 
 = 2.6.4 =
 Shows a clear error, instead of a server error, when an SVG is uploaded on a server without the PHP Fileinfo extension. Small, safe update with no settings changes.
