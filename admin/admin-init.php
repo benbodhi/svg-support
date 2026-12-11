@@ -48,6 +48,14 @@ function bodhi_svg_support_settings_page() {
  * Sanitize and save settings
  */
 function bodhi_svgs_settings_sanitize($input) {
+	if ( ! is_array( $input ) ) {
+		// options.php sends nothing (null) when every box is unticked, which is an
+		// empty form. Anything else that isn't an array isn't a settings payload, so
+		// keep what's saved rather than fatal or wipe the settings
+		$saved = get_option( 'bodhi_svgs_settings' );
+		$input = ( empty( $input ) || ! is_array( $saved ) ) ? array() : $saved;
+	}
+
 	// Process all settings
 	$output = $input;
 	

@@ -105,7 +105,9 @@ jQuery(document).ready(function ($) {
             });
         }
 
-        // Polyfill to support all older browsers
+        // Polyfill for browsers without String.prototype.endsWith. Only ever
+        // installed when it's missing, so the native method that every other
+        // script on the page relies on is never replaced.
         // delete when not needed in the future
         if (!String.prototype.endsWith) {
             String.prototype.endsWith = function (searchString, position) {
@@ -119,12 +121,6 @@ jQuery(document).ready(function ($) {
             };
         } // end polyfill
 
-        // Another snippet to support IE11
-        String.prototype.endsWith = function (pattern) {
-            var d = this.length - pattern.length;
-            return d >= 0 && this.lastIndexOf(pattern) === d;
-        };
-        // End snippet to support IE11
 
         // Set target before we use it
         if (ForceInlineSVGActive === 'true') {

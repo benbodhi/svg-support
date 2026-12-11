@@ -2,31 +2,11 @@
 const fs = require( 'fs' );
 const path = require( 'path' );
 const { test, expect } = require( '@playwright/test' );
-const { rest, uploadSvg, deleteMedia, collectPageErrors, expectNoPhpErrors } = require( '../utils' );
-
-const SETTINGS = '/wp-admin/options-general.php?page=svg-support';
-const field = ( key ) => `input[name="bodhi_svgs_settings[${ key }]"]`;
+const { rest, uploadSvg, deleteMedia, setToggles, collectPageErrors, expectNoPhpErrors } = require( '../utils' );
 
 const BUNDLED_DOMPURIFY = fs
 	.readFileSync( path.join( __dirname, '..', '..', '..', 'vendor', 'DOMPurify', 'DOMPurify.min.js' ), 'utf8' )
 	.match( /@license DOMPurify (\d+\.\d+\.\d+)/ )[ 1 ];
-
-/** Set checkbox settings through the settings screen's autosave. */
-async function setToggles( page, toggles ) {
-	await page.goto( SETTINGS );
-	for ( const [ key, on ] of Object.entries( toggles ) ) {
-		const input = page.locator( field( key ) );
-		if ( ( await input.isChecked() ) === on ) {
-			continue;
-		}
-		const saved = page.waitForResponse(
-			( res ) => res.url().includes( 'admin-ajax.php' ) && ( res.request().postData() || '' ).includes( 'bodhi_svgs_autosave' ),
-			{ timeout: 10000 }
-		);
-		await ( on ? input.check( { force: true } ) : input.uncheck( { force: true } ) );
-		expect( ( await saved ).ok() ).toBeTruthy();
-	}
-}
 
 /**
  * Inline rendering on the front end: an <img class="style-svg"> is replaced by
@@ -79,6 +59,15 @@ test.describe( 'SVG Support front-end inline rendering', () => {
 			expect(
 				await page.evaluate( () => [ ...document.scripts ].some( ( s ) => /svgs-inline-vanilla/.test( s.src ) ) )
 			).toBe( vanilla );
+
+			// The renderer must leave the browser's native endsWith() alone, so
+			// other scripts' calls with a position argument keep working.
+			expect(
+				await page.evaluate( () => ( {
+					native: /\[native code\]/.test( String.prototype.endsWith.toString() ),
+					position: 'logo.svg?v=2'.endsWith( 'svg', 8 ),
+				} ) )
+			).toEqual( { native: true, position: true } );
 
 			await expectNoPhpErrors( page );
 			expect( errors ).toEqual( [] );

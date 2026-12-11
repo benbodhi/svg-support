@@ -39,6 +39,25 @@ async function deleteMedia( request, id ) {
 	await rest( request, 'DELETE', `/wp/v2/media/${ id }`, { data: { force: true } } );
 }
 
+const SETTINGS = '/wp-admin/options-general.php?page=svg-support';
+
+/** Set checkbox settings (keyed by option name) through the settings screen's autosave. */
+async function setToggles( page, toggles ) {
+	await page.goto( SETTINGS );
+	for ( const [ key, on ] of Object.entries( toggles ) ) {
+		const input = page.locator( `input[name="bodhi_svgs_settings[${ key }]"]` );
+		if ( ( await input.isChecked() ) === on ) {
+			continue;
+		}
+		const saved = page.waitForResponse(
+			( res ) => res.url().includes( 'admin-ajax.php' ) && ( res.request().postData() || '' ).includes( 'bodhi_svgs_autosave' ),
+			{ timeout: 10000 }
+		);
+		await ( on ? input.check( { force: true } ) : input.uncheck( { force: true } ) );
+		expect( ( await saved ).ok() ).toBeTruthy();
+	}
+}
+
 /**
  * Collect uncaught page errors. Call before navigating; check with
  * expect( errors ).toEqual( [] ) at the end.
@@ -60,4 +79,4 @@ async function expectNoPhpErrors( page ) {
 	expect( JSON.parse( ( await sentinel.textContent() ) || 'null' ) ).toEqual( [] );
 }
 
-module.exports = { FIXTURES, restNonce, rest, uploadSvg, deleteMedia, collectPageErrors, expectNoPhpErrors };
+module.exports = { FIXTURES, SETTINGS, restNonce, rest, uploadSvg, deleteMedia, setToggles, collectPageErrors, expectNoPhpErrors };

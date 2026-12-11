@@ -155,14 +155,16 @@ function bodhi_svgs_generate_svg_attachment_metadata( $metadata, $attachment_id 
 
 		// Generate sizes array for future implementations, if needed
 		$sizes = array();
+		// Sizes registered with add_image_size() live here, not in the {$s}_size_* options
+		$additional_sizes = wp_get_additional_image_sizes();
 		foreach ( get_intermediate_image_sizes() as $s ) {
 
 			$sizes[$s] = array( 'width' => '', 'height' => '', 'crop' => false );
 
 			if ( $width !== 0 && $height !== 0 ) {
 
-				if ( isset( $_wp_additional_image_sizes[$s]['width'] ) ) {
-					$width_current_size = intval( $_wp_additional_image_sizes[$s]['width'] );
+				if ( isset( $additional_sizes[$s]['width'] ) ) {
+					$width_current_size = intval( $additional_sizes[$s]['width'] );
 				} else {
 					$width_current_size = get_option( "{$s}_size_w" );
 				}
@@ -182,20 +184,20 @@ function bodhi_svgs_generate_svg_attachment_metadata( $metadata, $attachment_id 
 
 			} else {
 
-				if ( isset( $_wp_additional_image_sizes[$s]['width'] ) ) {
-					$sizes[$s]['width'] = intval( $_wp_additional_image_sizes[$s]['width'] );
+				if ( isset( $additional_sizes[$s]['width'] ) ) {
+					$sizes[$s]['width'] = intval( $additional_sizes[$s]['width'] );
 				} else {
 					$sizes[$s]['width'] = get_option( "{$s}_size_w" );
 				}
 
-				if ( isset( $_wp_additional_image_sizes[$s]['height'] ) ) {
-					$sizes[$s]['height'] = intval( $_wp_additional_image_sizes[$s]['height'] );
+				if ( isset( $additional_sizes[$s]['height'] ) ) {
+					$sizes[$s]['height'] = intval( $additional_sizes[$s]['height'] );
 				} else {
 					$sizes[$s]['height'] = get_option( "{$s}_size_h" );
 				}
 
-				if ( isset( $_wp_additional_image_sizes[$s]['crop'] ) ) {
-					$sizes[$s]['crop'] = intval( $_wp_additional_image_sizes[$s]['crop'] );
+				if ( isset( $additional_sizes[$s]['crop'] ) ) {
+					$sizes[$s]['crop'] = intval( $additional_sizes[$s]['crop'] );
 				} else {
 					$sizes[$s]['crop'] = get_option( "{$s}_crop" );
 				}
@@ -735,33 +737,6 @@ function bodhi_svgs_dimension_fallback( $image, $attachment_id, $size, $icon ) {
 
 }
 add_filter( 'wp_get_attachment_image_src', 'bodhi_svgs_dimension_fallback', 10, 4 );
-
-/**
- * Pre-process SVG files uploaded via REST API
- *
- * @param array $file File data before processing
- * @param array $request The full request payload
- * @return array|WP_Error Modified file data or error
- */
-function bodhi_svgs_rest_pre_upload($file, $request) {
-    if ($file['type'] === 'image/svg+xml') {
-        // Randomize filename for REST API uploads
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $random_name = wp_generate_password(12, false) . '.' . $ext;
-        $file['name'] = sanitize_file_name($random_name);
-
-        // Force sanitization
-        if (!bodhi_svgs_sanitize($file['tmp_name'])) {
-            return new WP_Error(
-                'svg_sanitization_failed',
-                __('SVG sanitization failed for security reasons.', 'svg-support'),
-                array('status' => 400)
-            );
-        }
-    }
-    return $file;
-}
-add_filter('rest_pre_upload_file', 'bodhi_svgs_rest_pre_upload', 10, 2);
 
 function bodhi_svgs_handle_upload_check($fileinfo) {
     if ($fileinfo['type'] === 'image/svg+xml') {

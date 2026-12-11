@@ -28,7 +28,6 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 		'admin_init|bodhi_svgs_register_settings',
 		'admin_init|bodhi_svgs_remove_old_sanitize_setting',
 		'admin_init|bodhi_svgs_advanced_mode',
-		'admin_init|bodhi_svgs_display_thumbs',
 		'admin_init|bodhi_svgs_version_updates',
 		'admin_menu|bodhi_svgs_admin_menu',
 		'load-settings_page_svg-support|bodhi_svgs_help_tab',
@@ -51,15 +50,11 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 	);
 
 	/**
-	 * Core hooks the plugin uses that core does not fire. Each entry is a
-	 * known issue: the callback is dead code. Remove the entry when the hook
-	 * is fixed or dropped.
+	 * Core hooks the plugin uses that core does not fire. Keep this empty: a
+	 * callback on a hook core never fires is dead code (2.6.4 shipped one on
+	 * rest_pre_upload_file, which isn't a WordPress hook).
 	 */
-	const KNOWN_UNFIRED_HOOKS = array(
-		// Not a core hook in any version: bodhi_svgs_rest_pre_upload() never
-		// runs. REST uploads are still sanitized by the upload prefilters.
-		'rest_pre_upload_file',
-	);
+	const KNOWN_UNFIRED_HOOKS = array();
 
 	/**
 	 * Core hooks whose names core builds at run time, with the template it
@@ -217,9 +212,6 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 				'false' => array( fn() => array( false, $png, 'full', false ), $same ),
 				'png'   => array( fn() => array( array( 'https://example.org/a.png', 0, 0, false ), $png, 'full', false ), $same ),
 			),
-			'rest_pre_upload_file|bodhi_svgs_rest_pre_upload' => array(
-				'png' => array( fn() => array( array( 'name' => 'x.png', 'type' => 'image/png', 'tmp_name' => $tmp . 'x.png' ), new WP_REST_Request( 'POST', '/wp/v2/media' ) ), $same ),
-			),
 			'wp_handle_upload|bodhi_svgs_handle_upload_check' => array(
 				'png' => array( fn() => array( array( 'file' => $tmp . 'x.png', 'url' => 'https://example.org/x.png', 'type' => 'image/png' ), 'upload' ), $same ),
 			),
@@ -236,9 +228,6 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 			),
 			'post_thumbnail_html|bodhi_svgs_add_class_to_thumbnail' => array(
 				'png' => array( fn() => array( '<img src="https://example.org/a.png" class="wp-post-image" />', 0, $png, 'full', '' ), $same ),
-			),
-			'bodhi_svgs_thumbs_final_output|bodhi_svgs_final_output' => array(
-				'null' => array( fn() => array( null ), fn( $r ) => $this->assertSame( '', $r ) ),
 			),
 		);
 	}
@@ -299,12 +288,6 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 	public function test_filter_contract( $key, $variant ) {
 		list( $hook, $callback ) = explode( '|', $key );
 
-		if ( 'bodhi_svgs_final_output' === $callback && ! function_exists( $callback ) ) {
-			// Declared inside bodhi_svgs_display_thumbs(), on the Media Library
-			// screen only. That runs on admin_init, before WordPress sets the
-			// screen, so today it is never declared (a known issue).
-			$this->markTestSkipped( 'bodhi_svgs_final_output() is only declared by bodhi_svgs_display_thumbs().' );
-		}
 		$this->assertTrue( is_callable( $callback ), "$callback does not exist." );
 
 		// Callbacks hooked only in Advanced Mode or on one screen are still
