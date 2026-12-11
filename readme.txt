@@ -174,7 +174,9 @@ You need to add the mime type for svg and svgz to: "MLA Settings > Media Library
     - Updated the bundled DOMPurify library to 3.5.1 for front-end sanitization of inline SVGs. The sanitized output for SVGs is unchanged
 
 * **Housekeeping**:
-    - Removed two pieces of code that never ran: a Media Library template rewrite that ran before WordPress knew which screen it was on (WordPress already shows SVG thumbnails there), and a REST upload filter on a hook WordPress doesn't have (REST uploads were, and still are, sanitized by the upload filters)
+    - Removed two pieces of code that never ran. Nothing changes on your site, because neither has been doing anything:
+        - The Media Library thumbnail code (`bodhi_svgs_display_thumbs()`). It was added in 2.2 for WordPress 4.0 and rewrote the Media Library templates so SVG thumbnails showed. In 2.3.5 (2017) it was limited to the Media Library screen, to stop its output buffer clashing with another plugin. That check runs before WordPress sets the screen, so the code hasn't run since. SVG thumbnails show in the Media Library grid, list and details view through WordPress's own templates and the image sizes this plugin adds
+        - The REST upload filter added in 2.5.9 (`bodhi_svgs_rest_pre_upload()`, meant to rename SVGs uploaded through the REST API and sanitize them). It was attached to `rest_pre_upload_file`, which isn't a WordPress hook, so it never ran. REST uploads, including the block editor's, have always been sanitized by the same upload filters as the Media Library
     - Much broader automated tests: every hook the plugin uses is checked to return what WordPress expects, uploads are tested through WordPress itself and the REST API, and browser tests cover the Media Library, settings, block editor and front end. Tests now also run on the WordPress nightly and on the oldest supported WordPress and PHP
     - Tested up to WordPress 7.2
 
