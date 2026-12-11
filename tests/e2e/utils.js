@@ -1,0 +1,63 @@
+// @ts-check
+const fs = require( 'fs' );
+const path = require( 'path' );
+const { expect } = require( '@playwright/test' );
+
+const FIXTURES = path.join( __dirname, '..', 'fixtures' );
+
+/** A REST nonce for the logged-in admin (the spec's storage state). */
+async function restNonce( request ) {
+	const res = await request.get( '/wp-admin/admin-ajax.php?action=rest-nonce' );
+	expect( res.ok() ).toBeTruthy();
+	return ( await res.text() ).trim();
+}
+
+/** Call the REST API through ?rest_route=, which works with or without pretty permalinks. */
+async function rest( request, method, route, { nonce, data, headers = {} } = {} ) {
+	const res = await request.fetch( `/?rest_route=${ encodeURIComponent( route ) }`, {
+		method,
+		headers: { 'X-WP-Nonce': nonce || ( await restNonce( request ) ), ...headers },
+		data,
+	} );
+	const body = await res.text();
+	expect( res.ok(), `${ method } ${ route } → ${ res.status() } ${ body.slice( 0, 300 ) }` ).toBeTruthy();
+	return JSON.parse( body );
+}
+
+/** Upload a fixture from tests/fixtures as a new Media Library item. */
+async function uploadSvg( request, fixture, filename ) {
+	return rest( request, 'POST', '/wp/v2/media', {
+		data: fs.readFileSync( path.join( FIXTURES, fixture ) ),
+		headers: {
+			'Content-Type': 'image/svg+xml',
+			'Content-Disposition': `attachment; filename="${ filename }"`,
+		},
+	} );
+}
+
+async function deleteMedia( request, id ) {
+	await rest( request, 'DELETE', `/wp/v2/media/${ id }`, { data: { force: true } } );
+}
+
+/**
+ * Collect uncaught page errors. Call before navigating; check with
+ * expect( errors ).toEqual( [] ) at the end.
+ */
+function collectPageErrors( page ) {
+	const errors = [];
+	page.on( 'pageerror', ( e ) => errors.push( e.message ) );
+	return errors;
+}
+
+/**
+ * The PHP notices, warnings and deprecations SVG Support raised while
+ * rendering the current page, from tests/e2e/mu-plugins/svgs-e2e-harness.php.
+ * Fails if the page never finished rendering (the element is printed last).
+ */
+async function expectNoPhpErrors( page ) {
+	const sentinel = page.locator( '#svgs-e2e-php-errors' );
+	await expect( sentinel, 'the page did not finish rendering (fatal error?)' ).toHaveCount( 1 );
+	expect( JSON.parse( ( await sentinel.textContent() ) || 'null' ) ).toEqual( [] );
+}
+
+module.exports = { FIXTURES, restNonce, rest, uploadSvg, deleteMedia, collectPageErrors, expectNoPhpErrors };
