@@ -482,6 +482,43 @@ function bodhi_svgs_sanitize_svg($file) {
 			$file['error'] = __("Sorry, this file couldn't be sanitized for security reasons and wasn't uploaded.", 'svg-support');
 			return $file;
 		}
+
+		$request = bodhi_svgs_current_rest_request();
+		if ( $request ) {
+			$context = 'rest';
+		} elseif ( $is_sideload ) {
+			$context = 'sideload';
+		} else {
+			$context = 'upload';
+		}
+
+		/**
+		 * Filters an SVG upload after SVG Support has sanitized it, before WordPress
+		 * stores it.
+		 *
+		 * Runs for uploads through the Media Library, the REST API (including the
+		 * block editor) and media_handle_sideload(), whenever the file was
+		 * sanitized. It doesn't run for users whose role skips sanitization.
+		 *
+		 * @since 2.6.5
+		 *
+		 * @param array                $file    The upload, as core's upload prefilters receive it.
+		 *                                      tmp_name holds the sanitized SVG. Set 'error' to a
+		 *                                      message to reject the upload, or change 'name' to
+		 *                                      store it under another file name.
+		 * @param string               $context 'rest' for a REST API upload, 'sideload' for
+		 *                                      media_handle_sideload() and similar, 'upload' for
+		 *                                      a Media Library or form upload.
+		 * @param WP_REST_Request|null $request The REST request for a 'rest' upload, otherwise null.
+		 */
+		$filtered = apply_filters( 'bodhi_svgs_upload_sanitized', $file, $context, $request );
+
+		// Ignore anything but an array, and keep the sanitized file: tmp_name
+		// can't be pointed at another, unsanitized one
+		if ( is_array( $filtered ) ) {
+			$filtered['tmp_name'] = $file['tmp_name'];
+			$file                 = $filtered;
+		}
 	}
 
 	return $file;
@@ -747,6 +784,40 @@ function bodhi_svgs_handle_upload_check($fileinfo) {
 }
 add_filter('wp_handle_upload', 'bodhi_svgs_handle_upload_check');
 
+/**
+ * Keep track of the REST request being handled, so an upload's sanitized hook
+ * can say it came through the REST API and pass the request along. A stack,
+ * because a REST callback can dispatch another request with rest_do_request().
+ *
+ * @param WP_REST_Request|null $request Push this request, or pass null to pop one.
+ * @param bool                 $pop     Pop the current request.
+ *
+ * @return WP_REST_Request|null The request now being handled, if any.
+ */
+function bodhi_svgs_current_rest_request( $request = null, $pop = false ) {
+	static $stack = array();
+
+	if ( $request instanceof WP_REST_Request ) {
+		$stack[] = $request;
+	} elseif ( $pop ) {
+		array_pop( $stack );
+	}
+
+	return $stack ? end( $stack ) : null;
+}
+
+function bodhi_svgs_rest_request_started( $response, $handler, $request ) {
+	bodhi_svgs_current_rest_request( $request );
+	return $response;
+}
+add_filter( 'rest_request_before_callbacks', 'bodhi_svgs_rest_request_started', 10, 3 );
+
+function bodhi_svgs_rest_request_finished( $response ) {
+	bodhi_svgs_current_rest_request( null, true );
+	return $response;
+}
+add_filter( 'rest_request_after_callbacks', 'bodhi_svgs_rest_request_finished' );
+
 function bodhi_svgs_rest_insert_attachment($prepared_attachment, $request) {
     if ($request->get_header('content-type') !== 'image/svg+xml') {
         return $prepared_attachment;
@@ -770,7 +841,7 @@ function bodhi_svgs_rest_insert_attachment($prepared_attachment, $request) {
         
         if ($file_path && file_exists($file_path)) {
             // Use the shared, gzip-aware sanitizer for consistency with the upload
-            // and REST pre-upload paths (best-effort; non-fatal here).
+            // prefilters (best-effort; non-fatal here).
             bodhi_svgs_sanitize($file_path);
         }
     }

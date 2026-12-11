@@ -215,6 +215,14 @@ class Test_Hook_Contracts extends WP_UnitTestCase {
 			'wp_handle_upload|bodhi_svgs_handle_upload_check' => array(
 				'png' => array( fn() => array( array( 'file' => $tmp . 'x.png', 'url' => 'https://example.org/x.png', 'type' => 'image/png' ), 'upload' ), $same ),
 			),
+			// Called with no request object, so the request stack isn't touched.
+			'rest_request_before_callbacks|bodhi_svgs_rest_request_started' => array(
+				'response' => array( fn() => array( new WP_REST_Response( array() ), array(), null ), $same ),
+				'error'    => array( fn() => array( new WP_Error( 'x', 'x' ), array(), null ), $same ),
+			),
+			'rest_request_after_callbacks|bodhi_svgs_rest_request_finished' => array(
+				'response' => array( fn() => array( new WP_REST_Response( array() ), array(), new WP_REST_Request() ), $same ),
+			),
 			// Advanced Mode only: registered when the option is on at load time.
 			'image_send_to_editor|bodhi_svgs_auto_insert_class' => array(
 				'png' => array( fn() => array( '<img src="https://example.org/a.png" alt="" width="10" height="10" class="alignnone size-full" />', $png, '', '', 'none', '', 'full', '' ), $same ),
