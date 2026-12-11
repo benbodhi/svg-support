@@ -36,12 +36,10 @@ class Test_Sanitize_Corpus extends WP_UnitTestCase {
 		return array( $ok, file_get_contents( $this->work ) );
 	}
 
-	public function test_function_exists() {
-		$this->assertTrue( function_exists( 'bodhi_svgs_sanitize' ) );
-	}
-
 	public function test_benign_fixtures_survive() {
-		foreach ( $this->fixtures( 'benign' ) as $path ) {
+		$fixtures = $this->fixtures( 'benign' );
+		$this->assertNotEmpty( $fixtures, 'No benign fixtures found: check the fixture path.' );
+		foreach ( $fixtures as $path ) {
 			$name = basename( $path );
 			list( $ok, $clean ) = $this->sanitize_fixture( $path );
 			$this->assertTrue( $ok, "$name should sanitize without error" );
@@ -51,7 +49,9 @@ class Test_Sanitize_Corpus extends WP_UnitTestCase {
 
 	public function test_malicious_fixtures_are_neutralized() {
 		$forbidden_global = array( '<script', 'javascript:', 'onload=', 'onclick=', 'onbegin=', 'onmouseover=' );
-		foreach ( $this->fixtures( 'malicious' ) as $path ) {
+		$fixtures = $this->fixtures( 'malicious' );
+		$this->assertNotEmpty( $fixtures, 'No malicious fixtures found: check the fixture path.' );
+		foreach ( $fixtures as $path ) {
 			$name = basename( $path );
 			list( $ok, $clean ) = $this->sanitize_fixture( $path );
 			// Sanitizer may neutralize (return true + cleaned) or reject (false).

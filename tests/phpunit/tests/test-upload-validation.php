@@ -18,8 +18,12 @@ class Test_Upload_Validation extends WP_UnitTestCase {
 
 	private $tmp = array();
 
+	/** @var array */
+	private $options;
+
 	public function set_up() {
 		parent::set_up();
+		$this->options = $GLOBALS['bodhi_svgs_options'];
 		// Default sanitize behavior: nobody bypasses.
 		$opts = get_option( 'bodhi_svgs_settings', array() );
 		$opts['sanitize_on_upload_roles'] = array( 'none' );
@@ -36,6 +40,7 @@ class Test_Upload_Validation extends WP_UnitTestCase {
 			}
 		}
 		$this->tmp = array();
+		$GLOBALS['bodhi_svgs_options'] = $this->options;
 		parent::tear_down();
 	}
 

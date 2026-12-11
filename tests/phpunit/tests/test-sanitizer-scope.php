@@ -57,10 +57,11 @@ class Test_Sanitizer_Scope extends WP_UnitTestCase {
 		unset( $GLOBALS['sanitizer'] );
 		$bodhi_svgs_options['minify_svg'] = 'on';
 
-		bodhi_svgs_minify();
-
-		$this->assertInstanceOf( bodhi_svg_sanitizer::class, $GLOBALS['sanitizer'], 'minify must rebuild the shared instance instead of fataling' );
-
-		unset( $bodhi_svgs_options['minify_svg'] );
+		try {
+			bodhi_svgs_minify();
+			$this->assertInstanceOf( bodhi_svg_sanitizer::class, $GLOBALS['sanitizer'], 'minify must rebuild the shared instance instead of fataling' );
+		} finally {
+			unset( $bodhi_svgs_options['minify_svg'] );
+		}
 	}
 }

@@ -7,6 +7,9 @@
 	convertDeprecationsToExceptions="true"
 	convertNoticesToExceptions="true"
 	convertWarningsToExceptions="true"
+	failOnRisky="true"
+	failOnWarning="true"
+	beStrictAboutOutputDuringTests="true"
 	>
 	<testsuites>
 		<testsuite name="svg-support">
