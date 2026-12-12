@@ -3,9 +3,9 @@ Contributors: Benbodhi
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=Z9R7JERS82EQQ
 Tags: svg, vector, safe svg, sanitization, mime type
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.6.4
+Stable tag: 2.6.5
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -131,6 +131,22 @@ To allow SVG to work in the customizer, you will need to modify/add some code in
 'flex-height'	=> true
 `
 
+= Which hooks can developers use? =
+* `svg_allowed_tags` and `svg_allowed_attributes`: change which elements and attributes the sanitizer keeps. Return an array
+* `bodhi_svgs_upload_sanitized`: runs after an uploaded SVG has been sanitized, before WordPress stores it, for Media Library, REST API (including the block editor) and sideloaded uploads. It receives the upload's `$file` array, how it arrived (`'upload'`, `'rest'` or `'sideload'`) and, for a REST upload, the `WP_REST_Request`. Set `$file['error']` to reject the upload, or change `$file['name']` to rename it. It doesn't run for roles that skip sanitization
+* `bodhi_svgs_remote_svg_url`: change the URL a remote SVG is downloaded from to read its dimensions, for example to sign URLs for a private bucket
+
+For example, to give SVGs uploaded through the REST API a random file name:
+
+`
+add_filter( 'bodhi_svgs_upload_sanitized', function ( $file, $context ) {
+	if ( 'rest' === $context ) {
+		$file['name'] = wp_generate_password( 12, false ) . '.svg';
+	}
+	return $file;
+}, 10, 2 );
+`
+
 = How do I add animation to my SVG? =
 You will need to edit your SVG file in a code editor so you can add CSS classes to each element you need to target within the SVG. Make sure that your IMG tag is being swapped out for your inline SVG and then you can use CSS or JS to apply animations to elements within your SVG file.
 
@@ -160,6 +176,28 @@ You need to add the mime type for svg and svgz to: "MLA Settings > Media Library
 
 
 == Changelog ==
+
+= 2.6.5 =
+* **Fixed**:
+    - The Media Library grid failed to load, and some admin screens showed a fatal error, when another plugin also changes the admin footer text (for example WPFront Scroll Top 3.1.0). SVG Support printed its rating line in the footer instead of returning it, so the next plugin received nothing
+    - The inline SVG scripts replaced the browser's own `String.prototype.endsWith()` on every page that loads them, with a version that ignored its second argument. That could break other scripts on the page. They now only add it in browsers that don't have it
+    - With Advanced Mode on, the block editor script loaded on the widgets screen, in the Customizer and in the site editor, where WordPress logs a "doing it wrong" notice. It now loads only in the post editor, where its "Render this SVG inline" checkbox is used
+    - SVG attachment metadata now uses the width and height of image sizes added by themes and plugins with `add_image_size()`, instead of leaving them empty
+    - A `svg_allowed_tags` or `svg_allowed_attributes` filter that returns something other than an array no longer makes every SVG upload fail with a fatal error. The sanitizer's default list is used instead
+    - Saving the settings with an invalid value no longer causes a fatal error. The saved settings are kept
+
+* **New Features**:
+    - New `bodhi_svgs_upload_sanitized` filter for developers. It runs after an uploaded SVG has been sanitized, before WordPress stores it, for Media Library, REST API (including the block editor) and sideloaded uploads, and says which of those it was. A callback can reject the upload or rename the file. See the FAQ for an example. This is the REST upload hook 2.5.9 meant to add (see below), working for every upload route
+
+* **Updated**:
+    - Updated the bundled DOMPurify library to 3.5.1 for front-end sanitization of inline SVGs. The sanitized output for SVGs is unchanged
+
+* **Housekeeping**:
+    - Removed two pieces of code that never ran. Nothing changes on your site, because neither has been doing anything:
+        - The Media Library thumbnail code (`bodhi_svgs_display_thumbs()`). It was added in 2.2 for WordPress 4.0 and rewrote the Media Library templates so SVG thumbnails showed. In 2.3.5 (2017) it was limited to the Media Library screen, to stop its output buffer clashing with another plugin. That check runs before WordPress sets the screen, so the code hasn't run since. SVG thumbnails show in the Media Library grid, list and details view through WordPress's own templates and the image sizes this plugin adds
+        - The REST upload filter added in 2.5.9 (`bodhi_svgs_rest_pre_upload()`, meant to rename SVGs uploaded through the REST API and sanitize them). It was attached to `rest_pre_upload_file`, which isn't a WordPress hook, so it never ran. REST uploads, including the block editor's, have always been sanitized by the same upload filters as the Media Library. Renaming is now possible with the new `bodhi_svgs_upload_sanitized` filter
+    - Much broader automated tests: every hook the plugin uses is checked to return what WordPress expects, uploads are tested through WordPress itself and the REST API, and browser tests cover the Media Library, settings, block editor and front end. Tests now also run on the WordPress nightly and on the oldest supported WordPress and PHP
+    - Tested up to WordPress 7.2
 
 = 2.6.4 =
 * **Fixed**:
@@ -586,6 +624,9 @@ You need to add the mime type for svg and svgz to: "MLA Settings > Media Library
 
 
 == Upgrade Notice ==
+
+= 2.6.5 =
+Fixes the Media Library failing to load alongside some plugins, plus a script conflict. No settings changes.
 
 = 2.6.4 =
 Shows a clear error, instead of a server error, when an SVG is uploaded on a server without the PHP Fileinfo extension. Small, safe update with no settings changes.

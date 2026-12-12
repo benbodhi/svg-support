@@ -48,6 +48,14 @@ function bodhi_svg_support_settings_page() {
  * Sanitize and save settings
  */
 function bodhi_svgs_settings_sanitize($input) {
+	if ( ! is_array( $input ) ) {
+		// options.php sends nothing (null) when every box is unticked, which is an
+		// empty form. Anything else that isn't an array isn't a settings payload, so
+		// keep what's saved rather than fatal or wipe the settings
+		$saved = get_option( 'bodhi_svgs_settings' );
+		$input = ( empty( $input ) || ! is_array( $saved ) ) ? array() : $saved;
+	}
+
 	// Process all settings
 	$output = $input;
 	
@@ -225,7 +233,14 @@ function bodhi_svgs_is_edit_page( $new_edit = null ) {
 }
 
 /**
- * Add rating text to footer on settings page
+ * Replace the admin footer text with a rating request on the plugin's settings
+ * and Media Library screens.
+ *
+ * This is a filter callback, so it must return the text (never echo it): later
+ * callbacks on admin_footer_text receive whatever is returned here.
+ *
+ * @param string $default The footer text from earlier callbacks.
+ * @return string
  */
 function bodhi_svgs_admin_footer_text( $default ) {
 
@@ -239,7 +254,7 @@ function bodhi_svgs_admin_footer_text( $default ) {
 		// translators: %1$s: Opening strong tag, %2$s: Closing strong tag, %3$s: Opening anchor tag for rating link, %4$s: Closing anchor tag
 		$text = esc_html__( 'If you like %1$sSVG Support%2$s please leave a %3$s★★★★★%4$s rating. A huge thanks in advance!', 'svg-support' );
 
-		echo wp_kses(
+		return wp_kses(
 			sprintf( 
 				$text,
 				$strong_open,
@@ -257,11 +272,9 @@ function bodhi_svgs_admin_footer_text( $default ) {
 			)
 		);
 
-	} else {
-
-		return $default;
-
 	}
+
+	return $default;
 
 }
 add_filter( 'admin_footer_text', 'bodhi_svgs_admin_footer_text' );

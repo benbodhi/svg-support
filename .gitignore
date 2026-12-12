@@ -36,3 +36,4 @@ composer.lock
 
 # Claude Code personal settings
 .claude/settings.local.json
+tests/phpunit/.phpunit.result.cache

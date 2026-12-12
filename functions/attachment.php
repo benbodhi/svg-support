@@ -155,14 +155,16 @@ function bodhi_svgs_generate_svg_attachment_metadata( $metadata, $attachment_id 
 
 		// Generate sizes array for future implementations, if needed
 		$sizes = array();
+		// Sizes registered with add_image_size() live here, not in the {$s}_size_* options
+		$additional_sizes = wp_get_additional_image_sizes();
 		foreach ( get_intermediate_image_sizes() as $s ) {
 
 			$sizes[$s] = array( 'width' => '', 'height' => '', 'crop' => false );
 
 			if ( $width !== 0 && $height !== 0 ) {
 
-				if ( isset( $_wp_additional_image_sizes[$s]['width'] ) ) {
-					$width_current_size = intval( $_wp_additional_image_sizes[$s]['width'] );
+				if ( isset( $additional_sizes[$s]['width'] ) ) {
+					$width_current_size = intval( $additional_sizes[$s]['width'] );
 				} else {
 					$width_current_size = get_option( "{$s}_size_w" );
 				}
@@ -182,20 +184,20 @@ function bodhi_svgs_generate_svg_attachment_metadata( $metadata, $attachment_id 
 
 			} else {
 
-				if ( isset( $_wp_additional_image_sizes[$s]['width'] ) ) {
-					$sizes[$s]['width'] = intval( $_wp_additional_image_sizes[$s]['width'] );
+				if ( isset( $additional_sizes[$s]['width'] ) ) {
+					$sizes[$s]['width'] = intval( $additional_sizes[$s]['width'] );
 				} else {
 					$sizes[$s]['width'] = get_option( "{$s}_size_w" );
 				}
 
-				if ( isset( $_wp_additional_image_sizes[$s]['height'] ) ) {
-					$sizes[$s]['height'] = intval( $_wp_additional_image_sizes[$s]['height'] );
+				if ( isset( $additional_sizes[$s]['height'] ) ) {
+					$sizes[$s]['height'] = intval( $additional_sizes[$s]['height'] );
 				} else {
 					$sizes[$s]['height'] = get_option( "{$s}_size_h" );
 				}
 
-				if ( isset( $_wp_additional_image_sizes[$s]['crop'] ) ) {
-					$sizes[$s]['crop'] = intval( $_wp_additional_image_sizes[$s]['crop'] );
+				if ( isset( $additional_sizes[$s]['crop'] ) ) {
+					$sizes[$s]['crop'] = intval( $additional_sizes[$s]['crop'] );
 				} else {
 					$sizes[$s]['crop'] = get_option( "{$s}_crop" );
 				}
@@ -480,6 +482,43 @@ function bodhi_svgs_sanitize_svg($file) {
 			$file['error'] = __("Sorry, this file couldn't be sanitized for security reasons and wasn't uploaded.", 'svg-support');
 			return $file;
 		}
+
+		$request = bodhi_svgs_current_rest_request();
+		if ( $request ) {
+			$context = 'rest';
+		} elseif ( $is_sideload ) {
+			$context = 'sideload';
+		} else {
+			$context = 'upload';
+		}
+
+		/**
+		 * Filters an SVG upload after SVG Support has sanitized it, before WordPress
+		 * stores it.
+		 *
+		 * Runs for uploads through the Media Library, the REST API (including the
+		 * block editor) and media_handle_sideload(), whenever the file was
+		 * sanitized. It doesn't run for users whose role skips sanitization.
+		 *
+		 * @since 2.6.5
+		 *
+		 * @param array                $file    The upload, as core's upload prefilters receive it.
+		 *                                      tmp_name holds the sanitized SVG. Set 'error' to a
+		 *                                      message to reject the upload, or change 'name' to
+		 *                                      store it under another file name.
+		 * @param string               $context 'rest' for a REST API upload, 'sideload' for
+		 *                                      media_handle_sideload() and similar, 'upload' for
+		 *                                      a Media Library or form upload.
+		 * @param WP_REST_Request|null $request The REST request for a 'rest' upload, otherwise null.
+		 */
+		$filtered = apply_filters( 'bodhi_svgs_upload_sanitized', $file, $context, $request );
+
+		// Ignore anything but an array, and keep the sanitized file: tmp_name
+		// can't be pointed at another, unsanitized one
+		if ( is_array( $filtered ) ) {
+			$filtered['tmp_name'] = $file['tmp_name'];
+			$file                 = $filtered;
+		}
 	}
 
 	return $file;
@@ -736,33 +775,6 @@ function bodhi_svgs_dimension_fallback( $image, $attachment_id, $size, $icon ) {
 }
 add_filter( 'wp_get_attachment_image_src', 'bodhi_svgs_dimension_fallback', 10, 4 );
 
-/**
- * Pre-process SVG files uploaded via REST API
- *
- * @param array $file File data before processing
- * @param array $request The full request payload
- * @return array|WP_Error Modified file data or error
- */
-function bodhi_svgs_rest_pre_upload($file, $request) {
-    if ($file['type'] === 'image/svg+xml') {
-        // Randomize filename for REST API uploads
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $random_name = wp_generate_password(12, false) . '.' . $ext;
-        $file['name'] = sanitize_file_name($random_name);
-
-        // Force sanitization
-        if (!bodhi_svgs_sanitize($file['tmp_name'])) {
-            return new WP_Error(
-                'svg_sanitization_failed',
-                __('SVG sanitization failed for security reasons.', 'svg-support'),
-                array('status' => 400)
-            );
-        }
-    }
-    return $file;
-}
-add_filter('rest_pre_upload_file', 'bodhi_svgs_rest_pre_upload', 10, 2);
-
 function bodhi_svgs_handle_upload_check($fileinfo) {
     if ($fileinfo['type'] === 'image/svg+xml') {
         global $bodhi_last_upload_info;
@@ -771,6 +783,40 @@ function bodhi_svgs_handle_upload_check($fileinfo) {
     return $fileinfo;
 }
 add_filter('wp_handle_upload', 'bodhi_svgs_handle_upload_check');
+
+/**
+ * Keep track of the REST request being handled, so an upload's sanitized hook
+ * can say it came through the REST API and pass the request along. A stack,
+ * because a REST callback can dispatch another request with rest_do_request().
+ *
+ * @param WP_REST_Request|null $request Push this request, or pass null to pop one.
+ * @param bool                 $pop     Pop the current request.
+ *
+ * @return WP_REST_Request|null The request now being handled, if any.
+ */
+function bodhi_svgs_current_rest_request( $request = null, $pop = false ) {
+	static $stack = array();
+
+	if ( $request instanceof WP_REST_Request ) {
+		$stack[] = $request;
+	} elseif ( $pop ) {
+		array_pop( $stack );
+	}
+
+	return $stack ? end( $stack ) : null;
+}
+
+function bodhi_svgs_rest_request_started( $response, $handler, $request ) {
+	bodhi_svgs_current_rest_request( $request );
+	return $response;
+}
+add_filter( 'rest_request_before_callbacks', 'bodhi_svgs_rest_request_started', 10, 3 );
+
+function bodhi_svgs_rest_request_finished( $response ) {
+	bodhi_svgs_current_rest_request( null, true );
+	return $response;
+}
+add_filter( 'rest_request_after_callbacks', 'bodhi_svgs_rest_request_finished' );
 
 function bodhi_svgs_rest_insert_attachment($prepared_attachment, $request) {
     if ($request->get_header('content-type') !== 'image/svg+xml') {
@@ -795,7 +841,7 @@ function bodhi_svgs_rest_insert_attachment($prepared_attachment, $request) {
         
         if ($file_path && file_exists($file_path)) {
             // Use the shared, gzip-aware sanitizer for consistency with the upload
-            // and REST pre-upload paths (best-effort; non-fatal here).
+            // prefilters (best-effort; non-fatal here).
             bodhi_svgs_sanitize($file_path);
         }
     }

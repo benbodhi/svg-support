@@ -30,7 +30,26 @@ tests_add_filter(
 		// would be closure-local, so declare the globals first to bind the
 		// assignments to the true globals the plugin's functions read.
 		global $sanitizer, $bodhi_svgs_options;
+
+		// PHPUnit only turns notices and deprecations into failures inside a
+		// test, and the plugin loads before any test runs. Record whatever the
+		// plugin's own files raise while loading so Test_Plugin_Load can fail
+		// on it, then hand anything else to the previous handler.
+		$GLOBALS['svgs_test_load_errors'] = array();
+		$plugin_dir                       = dirname( __DIR__, 2 ) . DIRECTORY_SEPARATOR;
+		$previous                         = set_error_handler(
+			function ( $errno, $errstr, $errfile, $errline ) use ( $plugin_dir, &$previous ) {
+				if ( 0 === strpos( $errfile, $plugin_dir ) && false === strpos( $errfile, $plugin_dir . 'vendor' ) && false === strpos( $errfile, $plugin_dir . 'tests' ) ) {
+					$GLOBALS['svgs_test_load_errors'][] = "[$errno] $errstr in $errfile:$errline";
+					return true;
+				}
+				return $previous ? (bool) call_user_func( $previous, $errno, $errstr, $errfile, $errline ) : false;
+			}
+		);
+
 		require dirname( __DIR__, 2 ) . '/svg-support.php';
+
+		restore_error_handler();
 	}
 );
 

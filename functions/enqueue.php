@@ -74,9 +74,20 @@ add_action( 'admin_enqueue_scripts', 'bodhi_svgs_admin_settings_assets' );
  */
 function bodhi_svgs_block_editor() {
 
-	if ( bodhi_svgs_advanced_mode() ) {
-		wp_enqueue_script( 'bodhi-svgs-gutenberg-filters', BODHI_SVGS_PLUGIN_URL . '/js/min/gutenberg-filters-min.js', ['wp-edit-post'], BODHI_SVGS_VERSION, true );
+	if ( ! bodhi_svgs_advanced_mode() ) {
+		return;
 	}
+
+	// This only adds the "render inline" checkbox to the post editor's featured image
+	// panel. The same hook also fires on the widgets screen, in the Customizer and in
+	// the site editor, where loading the post editor's scripts makes core log a
+	// _doing_it_wrong() notice
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	if ( ! $screen || 'post' !== $screen->base ) {
+		return;
+	}
+
+	wp_enqueue_script( 'bodhi-svgs-gutenberg-filters', BODHI_SVGS_PLUGIN_URL . '/js/min/gutenberg-filters-min.js', array( 'wp-hooks', 'wp-element', 'wp-data', 'wp-compose', 'wp-components', 'wp-editor' ), BODHI_SVGS_VERSION, true );
 }
 add_action( 'enqueue_block_editor_assets', 'bodhi_svgs_block_editor' );
 
@@ -100,7 +111,7 @@ function bodhi_svgs_frontend_js() {
 
 	if ( ! empty( $bodhi_svgs_options['sanitize_svg_front_end'] ) && $bodhi_svgs_options['sanitize_svg_front_end'] === 'on' && bodhi_svgs_advanced_mode() === true ) {
 		$bodhi_svgs_js_footer = ! empty( $bodhi_svgs_options['js_foot_choice'] );
-		wp_enqueue_script( 'bodhi-dompurify-library', BODHI_SVGS_PLUGIN_URL . 'vendor/DOMPurify/DOMPurify.min.js', array(), '3.4.17', $bodhi_svgs_js_footer );
+		wp_enqueue_script( 'bodhi-dompurify-library', BODHI_SVGS_PLUGIN_URL . 'vendor/DOMPurify/DOMPurify.min.js', array(), '3.5.1', $bodhi_svgs_js_footer );
 	}
 }
 add_action( 'wp_enqueue_scripts', 'bodhi_svgs_frontend_js', 9 );

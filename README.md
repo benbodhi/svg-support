@@ -82,6 +82,22 @@ bin/build-assets.sh
 
 The script uses `npx terser`, so Node.js is the only prerequisite.
 
+### Running the tests
+
+CI (`.github/workflows/tests.yml`) runs all of these on every push and pull request: PHP 7.4–8.5 on the latest WordPress, plus the WordPress nightly. The smoke script also runs on the minimum WordPress and PHP from the plugin header.
+
+```bash
+npm install && npm run env:start   # wp-env: dev site on :8888, test site on :8889 (needs Docker)
+npm run test:php                   # PHPUnit integration tests (tests/phpunit)
+npm run test:e2e                   # Playwright against the dev site (tests/e2e)
+php tests/sanitizer/run.php        # standalone sanitizer corpus, no WordPress needed
+npx wp-env run cli wp eval-file wp-content/plugins/svg-support/tests/smoke/smoke.php
+```
+
+To test against the nightly or another version, put `{ "core": "https://wordpress.org/nightly-builds/wordpress-latest.zip" }` (or `"WordPress/WordPress#5.8"`, plus a `phpVersion`) in a gitignored `.wp-env.override.json` and run `npx wp-env start --update`.
+
+`tests/phpunit/tests/test-hook-contracts.php` fails when a hook callback is added without a contract. Give each new filter an entry with typical arguments; it is checked to return its value without printing anything.
+
 ### Quick Test
 
 Want to try it out? Spin up a test site instantly:

@@ -21,7 +21,12 @@ if ( class_exists( '\enshrined\svgSanitize\data\AllowedTags' ) ) {
          * @return array
          */
         public static function getTags() {
-            return apply_filters( 'svg_allowed_tags', parent::getTags() );
+            $defaults = parent::getTags();
+            $tags     = apply_filters( 'svg_allowed_tags', $defaults );
+
+            // A callback that returns anything but an array would otherwise make every
+            // SVG upload fatal inside the sanitizer, so fall back to the library's list
+            return is_array( $tags ) ? $tags : $defaults;
         }
     }
 } else {
@@ -52,7 +57,9 @@ if ( class_exists( '\enshrined\svgSanitize\data\AllowedTags' ) ) {
                 'polyline',
                 'polygon',
             );
-            return apply_filters( 'svg_allowed_tags', $tags );
+            $filtered = apply_filters( 'svg_allowed_tags', $tags );
+
+            return is_array( $filtered ) ? $filtered : $tags;
         }
     }
 }

@@ -121,7 +121,9 @@ document.addEventListener("DOMContentLoaded", function(event) {
             }
         }
 
-        // Polyfill to support all older browsers
+        // Polyfill for browsers without String.prototype.endsWith. Only ever
+        // installed when it's missing, so the native method that every other
+        // script on the page relies on is never replaced.
         if (!String.prototype.endsWith) {
             String.prototype.endsWith = function(searchString, position) {
                 var subjectString = this.toString();
@@ -134,11 +136,6 @@ document.addEventListener("DOMContentLoaded", function(event) {
             };
         }
 
-        // Another snippet to support IE11
-        String.prototype.endsWith = function(pattern) {
-            var d = this.length - pattern.length;
-            return d >= 0 && this.lastIndexOf(pattern) === d;
-        };
 
         // Set target before we use it
         if (ForceInlineSVGActive === 'true') {
